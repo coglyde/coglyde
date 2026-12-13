@@ -59,6 +59,7 @@ export default async function AccountPage({
         <AccountDashboard
           checkoutReturned={sp.checkout === "returned"}
           openCredits={sp.section === "ai"}
+          openAnalytics={sp.section === "analytics"}
           subscriptions={subscriptions}
           hasSubscriptions={subscriptions.length > 0}
           capabilities={capabilities}

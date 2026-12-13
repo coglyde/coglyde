@@ -18,7 +18,7 @@ import { OverviewSection } from "./OverviewSection";
 import { AdminSites } from "./AdminSites";
 import { ContentEditor } from "./ContentEditor";
 import { ContentRequests } from "./ContentRequests";
-import { AnalyticsPlaceholder } from "./AnalyticsPlaceholder";
+import { SiteAnalytics } from "./SiteAnalytics";
 import { SubscriptionSection } from "./SubscriptionSection";
 import { AiCredits } from "./AiCredits";
 import { AccountSettings } from "./AccountSettings";
@@ -47,6 +47,7 @@ type Props = {
   site: ClientSite;
   isAdmin: boolean;
   openCredits?: boolean;
+  openAnalytics?: boolean;
   checkoutReturned?: boolean;
   impersonating?: { id: string; name: string } | null;
 };
@@ -59,6 +60,7 @@ export function AccountDashboard({
   site,
   isAdmin,
   openCredits,
+  openAnalytics,
   checkoutReturned,
   impersonating,
 }: Props) {
@@ -86,7 +88,7 @@ export function AccountDashboard({
     return true;
   });
   const [active, setActive] = useState<SectionId>(
-    openCredits && !impersonating ? "ai" : isAdmin ? "sites" : canEdit ? "edit" : capabilities.siteUpdates ? "content" : "overview",
+    openAnalytics ? "analytics" : openCredits && !impersonating ? "ai" : isAdmin ? "sites" : canEdit ? "edit" : capabilities.siteUpdates ? "content" : "overview",
   );
 
   return (
@@ -147,7 +149,7 @@ export function AccountDashboard({
         {active === "sites" && <AdminSites />}
         {active === "edit" && <ContentEditor clientId={clientId} />}
         {active === "content" && <ContentRequests clientId={clientId} />}
-        {active === "analytics" && <AnalyticsPlaceholder />}
+        {active === "analytics" && <SiteAnalytics clientId={clientId} />}
         {active === "ai" && !impersonating && <AiCredits checkoutReturned={checkoutReturned} />}
         {active === "billing" && (
           <SubscriptionSection subscriptions={subscriptions} hasSubscriptions={hasSubscriptions} />

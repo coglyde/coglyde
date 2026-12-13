@@ -10,7 +10,8 @@ const ADMIN_EMAILS = new Set(
     .filter(Boolean),
 );
 
-export function isAdmin(user: User | null): boolean {
+export function isAdmin(user: User | null, { verifiedOnly = false } = {}): boolean {
   if (!user) return false;
-  return user.emailAddresses.some((e) => ADMIN_EMAILS.has(e.emailAddress.toLowerCase()));
+  return user.emailAddresses.some((e) => (!verifiedOnly || e.verification?.status === "verified") &&
+    ADMIN_EMAILS.has(e.emailAddress.toLowerCase()));
 }
