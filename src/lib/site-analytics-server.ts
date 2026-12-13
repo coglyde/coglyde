@@ -46,7 +46,7 @@ export async function getSiteTraffic(repo: string | null, days: ReportDays) {
       if (!response.ok) throw new Error(`GA4 reporting request failed (${response.status})`);
       return (await response.json()).reports;
     });
-  }, ["coglyde-site-analytics-v1", repo, site.propertyId, site.host, site.label, site.timeZone, identity.provider, identity.email, windows.current.startDate, windows.current.endDate], {
+  }, ["coglyde-site-analytics-v2", repo, site.propertyId, site.host, site.label, site.timeZone, site.trackingStartedOn ?? "", identity.provider, identity.email, windows.current.startDate, windows.current.endDate], {
     revalidate: 900,
   })();
 }

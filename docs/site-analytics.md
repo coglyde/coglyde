@@ -15,6 +15,7 @@ Coglyde's authenticated `/account?section=analytics` view reads a website's dedi
        "label": "Talaba Racing",
        "host": "www.talabaracing.com",
        "propertyId": "569447777",
+       "trackingStartedOn": "2026-12-12",
        "timeZone": "America/Vancouver"
      }
    }
@@ -32,6 +33,7 @@ Coglyde's authenticated `/account?section=analytics` view reads a website's dedi
 
 - Totals come from dedicated GA4 queries; daily visitor counts are not added up to calculate period visitors. Rows without a query string are used for page and landing-page breakdowns. No demographic segments, user IDs, or raw events are exposed by the dashboard.
 - The authenticated response is private and non-cacheable by the browser or CDN. Server-side aggregate caching refreshes in 15 minutes, keyed by client repo, property, and exact dates. After moving or revoking a property, remove the site mapping immediately rather than waiting out the aggregate cache.
+- Set optional `trackingStartedOn` to the first verified collection date in the property timezone. Earlier dates are unmeasured, and comparisons only appear for full tracked periods. Leave it unset if the start date cannot be verified.
 - Recent Google data can still be incomplete, and Google may apply thresholds, sampling or grouping. An unconnected or temporarily unavailable source is not reported as zero.
 - Search Console results, booking/sale conversions, and client-specific campaign dashboards aren't part of this report.
 

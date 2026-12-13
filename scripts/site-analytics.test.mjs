@@ -173,3 +173,28 @@ test("reporting identity is production-only and uses a scoped token that never b
   assert.ok(!JSON.stringify(keys).includes("synthetic-oidc"));
   assert.ok(!JSON.stringify(keys).includes("synthetic-google-token"));
 });
+
+test("pre-tracking dates are unmeasured and comparisons require a complete prior period", async () => {
+  const recent = { ...talaba, trackingStartedOn: "2026-12-12" };
+  let calls = [];
+  const report = await readSiteTraffic(recent, windows, async (requests) => {
+    calls.push(...requests);
+    return requests.map((r) => r.dimensions?.[0].name === "date"
+      ? { ...meta, rows: [gaRow([8, 9, 10], "20261212")] }
+      : r.dimensions ? meta : { ...meta, rows: [gaRow([8, 8, 9, 10, 0.5, 90])] });
+  });
+  assert.equal(calls.length, 8);
+  assert.ok(calls.every((r) => r.dateRanges[0].startDate === recent.trackingStartedOn));
+  assert.equal(report.previous, null);
+  assert.equal(report.current.visitors, 8);
+  assert.deepEqual(report.daily.map((point) => point.visitors), [null, null, null, null, null, null, 8]);
+  const empty = await readSiteTraffic({ ...recent, trackingStartedOn: "2026-12-13" }, windows,
+    async () => assert.fail("a period entirely before launch must not query GA4"));
+  assert.equal(empty.current, null);
+  assert.equal(empty.previous, null);
+  assert.ok(empty.daily.every((point) => point.visitors === null));
+  const covered = await readSiteTraffic({ ...recent, trackingStartedOn: "2026-11-27" }, windows,
+    async (batch) => batch.map(() => meta));
+  assert.equal(covered.previous.visitors, 0);
+  assert.equal(covered.daily[0].visitors, 0);
+});

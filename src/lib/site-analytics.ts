@@ -12,6 +12,7 @@ const siteSchema = z.object({
   label: z.string().min(1).max(100),
   host: z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/),
   propertyId: z.string().regex(/^\d{5,20}$/),
+  trackingStartedOn: z.iso.date().optional(),
   timeZone: z.string().refine((value) => {
     try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
   }),
@@ -47,14 +48,14 @@ const metricNames = ["totalUsers", "newUsers", "sessions", "screenPageViews", "e
 type Totals = {
   visitors: number; newVisitors: number; sessions: number; views: number; engagementRate: number; engagementPerSession: number;
 };
-type Point = { date: string; visitors: number; sessions: number; views: number };
+type Point = { date: string; visitors: number | null; sessions: number | null; views: number | null };
 type Breakdown = { label: string; count: number };
 type BreakdownKey = "pages" | "landingPages" | "channels" | "sources" | "countries" | "devices";
 export type SiteTraffic = {
-  site: Pick<AnalyticsSite, "label" | "host" | "timeZone">;
+  site: Pick<AnalyticsSite, "label" | "host" | "timeZone" | "trackingStartedOn">;
   windows: Windows;
-  current: Totals;
-  previous: Totals;
+  current: Totals | null;
+  previous: Totals | null;
   daily: Point[];
   breakdowns: Record<BreakdownKey, Breakdown[]>;
   limited: boolean;
@@ -111,15 +112,22 @@ export async function readSiteTraffic(
     ...(dimension ? { dimensions: [{ name: dimension }] } : {}),
   });
   const entries = Object.entries(breakdowns) as [BreakdownKey, typeof breakdowns[BreakdownKey]][];
-  const reports = [
-    request(windows.current, metricNames),
-    request(windows.previous, metricNames),
-    request(windows.current, ["totalUsers", "sessions", "screenPageViews"], "date"),
+  const started = site.trackingStartedOn;
+  const currentRange = started && started > windows.current.startDate
+    ? { ...windows.current, startDate: started }
+    : windows.current;
+  // A tracking launch date can represent a partial day; compare only fully tracked periods.
+  const compare = !started || started < windows.previous.startDate;
+  const haveCurrent = currentRange.startDate <= currentRange.endDate;
+  const reports = haveCurrent ? [
+    request(currentRange, metricNames),
+    request(currentRange, ["totalUsers", "sessions", "screenPageViews"], "date"),
     ...entries.map(([, [name, metric, limit]]) => ({
-      ...request(windows.current, [metric], name), limit,
+      ...request(currentRange, [metric], name), limit,
       orderBys: [{ metric: { metricName: metric }, desc: true as const }],
     })),
-  ];
+    ...(compare ? [request(windows.previous, metricNames)] : []),
+  ] : [];
   async function batch(requests: ReportRequest[]) {
     const result = await load(requests);
     if (!Array.isArray(result) || result.length !== requests.length) throw new Error("Incomplete analytics reports");
@@ -133,25 +141,30 @@ export async function readSiteTraffic(
     }
     return result;
   }
-  const [first, second] = await Promise.all([batch(reports.slice(0, 5)), batch(reports.slice(5))]);
+  const [first, second] = haveCurrent
+    ? await Promise.all([batch(reports.slice(0, 5)), batch(reports.slice(5))])
+    : [[], []];
   const data = [...first, ...second];
-  if (data.slice(0, 2).some((x) => !x.rows?.length && x.metadata?.subjectToThresholding)) {
+  const prior = compare ? data.at(2 + entries.length) : undefined;
+  if ([data[0], prior].some((x) => x && !x.rows?.length && x.metadata?.subjectToThresholding)) {
     throw new Error("Totals are not available");
   }
-  const byDate = new Map((data[2].rows ?? []).map((row) => {
+  const byDate = new Map((data[1]?.rows ?? []).map((row) => {
     const day = dimension(row);
     return [day, [number(row, 0), number(row, 1), number(row, 2)]];
   }));
   const daily: Point[] = [];
   for (let t = Date.parse(windows.current.startDate); t <= Date.parse(windows.current.endDate); t += dayMs) {
     const date = isoDate(t);
-    const [visitors, sessions, views] = byDate.get(date.replaceAll("-", "")) ?? [0, 0, 0];
+    const values = started && date < started ? undefined : byDate.get(date.replaceAll("-", ""));
+    const blank = (started && date < started) || data[1]?.metadata?.subjectToThresholding;
+    const [visitors, sessions, views] = values ?? (blank ? [null, null, null] : [0, 0, 0]);
     daily.push({ date, visitors, sessions, views });
   }
   return {
-    site: { label: site.label, host: site.host, timeZone: site.timeZone },
-    windows, current: totals(data[0].rows), previous: totals(data[1].rows), daily,
-    breakdowns: Object.fromEntries(entries.map(([key], i) => [key, (data[i + 3].rows ?? []).map((row) => ({
+    site: { label: site.label, host: site.host, timeZone: site.timeZone, trackingStartedOn: started },
+    windows, current: haveCurrent ? totals(data[0]?.rows) : null, previous: prior ? totals(prior.rows) : null, daily,
+    breakdowns: Object.fromEntries(entries.map(([key], i) => [key, (data[i + 2]?.rows ?? []).map((row) => ({
       label: dimension(row).slice(0, 300), count: number(row, 0),
     }))])) as SiteTraffic["breakdowns"],
     limited: data.some((x) => x.metadata?.subjectToThresholding || x.metadata?.dataLossFromOtherRow || x.metadata?.samplingMetadatas?.length),

@@ -106,15 +106,20 @@ function TrafficReport({ report, trend, setTrend }: {
     { label: "Engagement rate", key: "engagementRate", Icon: Globe, display: percent },
     { label: "Avg. engagement / session", key: "engagementPerSession", Icon: Clock3, display: duration },
   ] as const;
-  const max = Math.max(1, ...daily.map((point) => point[trend]));
+  const max = Math.max(1, ...daily.map((point) => point[trend] ?? 0));
   const periodLabel = (period: typeof windows.current) => dateRange(period.startDate, period.endDate);
   return (
     <>
-      <p className="text-sm text-muted-foreground">{periodLabel(windows.current)} vs. {periodLabel(windows.previous)} · {report.site.timeZone.replaceAll("_", " ")}</p>
+      <p className="text-sm text-muted-foreground">{periodLabel(windows.current)}{previous && ` vs. ${periodLabel(windows.previous)}`} · {report.site.timeZone.replaceAll("_", " ")}</p>
+      {report.site.trackingStartedOn && <p className="rounded-lg border border-white/10 p-3 text-sm text-muted-foreground">
+        Tracking started {new Intl.DateTimeFormat("en-CA", { dateStyle: "long", timeZone: "UTC" }).format(date(report.site.trackingStartedOn))}.
+        {" "}Earlier dates weren’t measured.{!previous && " A full prior-period comparison isn’t available yet."}
+      </p>}
+      {!current && <p className="text-sm text-muted-foreground">No completed tracking days in this period yet.</p>}
       {report.limited && <p className="rounded-lg border border-white/10 p-3 text-sm text-muted-foreground">
         Google Analytics may hide, group, or sample some results for this period.
       </p>}
-      {current.sessions === 0 && current.views === 0 && (
+      {current?.sessions === 0 && current.views === 0 && (
         <p className="rounded-lg border border-white/10 p-3 text-sm text-muted-foreground">
           No traffic is reported for these completed days. New activity can take time to appear in Google Analytics.
         </p>
@@ -126,8 +131,8 @@ function TrafficReport({ report, trend, setTrend }: {
               <h3 className="flex min-h-9 items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
                 <Icon className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />{label}
               </h3>
-              <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{display(current[key])}</p>
-              <p className="text-xs text-muted-foreground">Prior period: {display(previous[key])}</p>
+              <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{current ? display(current[key]) : "—"}</p>
+              <p className="text-xs text-muted-foreground">{previous ? `Prior period: ${display(previous[key])}` : "Prior period unavailable"}</p>
             </CardContent>
           </Card>
         ))}
@@ -145,9 +150,13 @@ function TrafficReport({ report, trend, setTrend }: {
             <div className="flex flex-col justify-between text-xs tabular-nums text-muted-foreground"><span>{format.format(max)}</span><span>0</span></div>
             <svg viewBox={`0 0 ${daily.length * 8} 100`} preserveAspectRatio="none" className="h-36 min-w-0 flex-1 overflow-visible border-b border-white/10 text-primary">
               {daily.map((point, index) => {
-                const height = point[trend] / max * 100;
+                const value = point[trend];
+                if (value === null) return <rect key={point.date} x={index * 8 + 1} y={94} width={6} height={6} fill="currentColor" opacity={0.25}>
+                  <title>{shortDate.format(date(point.date))}: Not measured or unavailable</title>
+                </rect>;
+                const height = value / max * 100;
                 return <rect key={point.date} x={index * 8 + 1} y={100 - height} width={6} height={height} fill="currentColor" opacity={0.78}>
-                  <title>{shortDate.format(date(point.date))}: {format.format(point[trend])} {trendNames[trend].toLowerCase()}</title>
+                  <title>{shortDate.format(date(point.date))}: {format.format(value)} {trendNames[trend].toLowerCase()}</title>
                 </rect>;
               })}
             </svg>
@@ -160,7 +169,7 @@ function TrafficReport({ report, trend, setTrend }: {
             <table className="mt-2 w-full text-left">
               <thead><tr><th scope="col">Date</th><th scope="col" className="text-right">{trendNames[trend]}</th></tr></thead>
               <tbody>{daily.map((point) => <tr key={point.date} className="border-t border-white/10">
-                <td className="py-1.5">{shortDate.format(date(point.date))}</td><td className="text-right tabular-nums">{format.format(point[trend])}</td>
+                <td className="py-1.5">{shortDate.format(date(point.date))}</td><td className="text-right tabular-nums">{point[trend] === null ? "Not available" : format.format(point[trend])}</td>
               </tr>)}</tbody>
             </table>
           </details>
