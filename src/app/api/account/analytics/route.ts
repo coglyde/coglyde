@@ -2,7 +2,8 @@ import { currentUser, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
 import { getClientRepo } from "@/lib/client-repo";
-import { hasSiteTraffic, readSiteTraffic } from "@/lib/site-analytics";
+import { parseReportDays } from "@/lib/site-analytics";
+import { getSiteTraffic } from "@/lib/site-analytics-server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ export async function GET(request: Request) {
     if (!viewer) return reply({ status: "unavailable" }, 401);
 
     let subject = viewer;
-    const viewAs = new URL(request.url).searchParams.get("viewAs");
+    const params = new URL(request.url).searchParams;
+    const viewAs = params.get("viewAs");
     if (viewAs && viewAs !== viewer.id) {
       if (!isAdmin(viewer, { verifiedOnly: true })) {
         return reply({ status: "unavailable" }, 403);
@@ -31,16 +33,11 @@ export async function GET(request: Request) {
       }
     }
 
-    // Never accept a project, scope or filter from the browser.
-    if (!hasSiteTraffic(getClientRepo(subject))) return reply({ status: "not_connected" });
-
-    const token = process.env.TALABA_VERCEL_ANALYTICS_TOKEN?.trim();
-    const projectId = process.env.TALABA_VERCEL_PROJECT_ID?.trim();
-    const scope = process.env.TALABA_VERCEL_TEAM?.trim();
-    if (!token || !projectId || !scope) return reply({ status: "not_connected" });
-
-    const report = await readSiteTraffic({ token, projectId, scope });
-    return reply({ status: "ready", report });
+    const days = parseReportDays(params.get("days"));
+    if (!days) return reply({ status: "unavailable" }, 400);
+    // Only the authenticated client's private mapping can select a GA4 property.
+    const report = await getSiteTraffic(getClientRepo(subject), days);
+    return report ? reply({ status: "ready", report }) : reply({ status: "not_connected" });
   } catch {
     return reply({ status: "unavailable" }, 503);
   }
