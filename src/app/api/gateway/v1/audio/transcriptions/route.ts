@@ -7,18 +7,20 @@ import {
   reserve,
   upstreamKey,
 } from "@/lib/gateway/ledger";
+import { settledReceipt } from "@/lib/gateway/market";
 import { nonce, readBytes } from "@/lib/gateway/http";
 import {
   audioRoute,
   maxAudioBytes,
   minutesOfAudio,
   transcribe,
+  transcriptionModel,
 } from "@/lib/gateway/transcription";
 
 async function access(request: Request) {
   const client = await authenticate(request);
-  const model = client.policy.transcription;
-  if (!model || !process.env["GATEWAY_BUYER_KEY_" + client.id])
+  const model = transcriptionModel(client.id, client.policy);
+  if (!model)
     throw new GatewayError(403, "Transcription unavailable");
   return { client, model };
 }
@@ -60,11 +62,15 @@ export async function POST(request: Request) {
       await db()`UPDATE gateway_requests SET upstream_reference = ${reference} WHERE id = ${id}`;
     const result = await response.json().catch(() => null);
     const raw = response.headers.get("x-si-buyer-cost-micro");
-    const cost =
+    let cost =
       raw && /^\d+$/.test(raw) ? Number(raw) : result?.usage?.buyer_cost_micro;
     const refused = [400, 401, 402, 403, 404, 413, 415, 422, 429].includes(
       response.status,
     );
+    if (!Number.isSafeInteger(cost) && !refused && reference) {
+      const receipt = await settledReceipt(model, route.offer.provider_id, reference, key);
+      cost = receipt?.cost;
+    }
     const { charge } = await finish(
       id,
       Number.isSafeInteger(cost) && cost >= 0
