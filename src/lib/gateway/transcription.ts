@@ -1,0 +1,85 @@
+import { discover, marketplaceOrigin } from "./market";
+import type { Policy } from "./policy";
+
+// The caller supplies canonical mono 16 kHz signed PCM, without metadata.
+// Counting samples bounds the cost without trusting a client-provided duration.
+export const maxAudioBytes = 44 + 120 * 32000;
+export function minutesOfAudio(wav: Buffer) {
+  const n = wav.length;
+  if (
+    n <= 44 ||
+    n > maxAudioBytes ||
+    n % 2 ||
+    wav.toString("latin1", 0, 4) !== "RIFF" ||
+    wav.readUInt32LE(4) !== n - 8 ||
+    wav.toString("latin1", 8, 16) !== "WAVEfmt " ||
+    wav.readUInt32LE(16) !== 16 ||
+    wav.readUInt16LE(20) !== 1 ||
+    wav.readUInt16LE(22) !== 1 ||
+    wav.readUInt32LE(24) !== 16000 ||
+    wav.readUInt32LE(28) !== 32000 ||
+    wav.readUInt16LE(32) !== 2 ||
+    wav.readUInt16LE(34) !== 16 ||
+    wav.toString("latin1", 36, 40) !== "data" ||
+    wav.readUInt32LE(40) !== n - 44
+  )
+    return 0;
+  return Math.ceil((n - 44) / (32000 * 60));
+}
+
+export type AudioRoute = {
+  model: NonNullable<Policy["transcription"]>;
+  minutes: number;
+  offer: { provider_id: "venice" };
+  listPrice: null;
+  estimatedMicro: number;
+};
+
+export async function audioRoute(
+  model: AudioRoute["model"],
+  minutes: number,
+): Promise<AudioRoute | null> {
+  const market = await discover("/api/markets/" + model);
+  if (market?.model !== model || !Array.isArray(market.offers)) return null;
+  // Fail closed if the public reference or the 50% price floor changes.
+  for (const offer of market.offers) {
+    if (
+      offer?.provider_id === "venice" &&
+      offer.available === true &&
+      offer.healthy === true &&
+      offer.trusted === true &&
+      offer.media_unit === "minute" &&
+      offer.direct_media_unit_price === 6000 &&
+      Number.isSafeInteger(offer.media_unit_price) &&
+      offer.media_unit_price > 0 &&
+      offer.media_unit_price <= 3000 &&
+      offer.discount_pct >= 50
+    )
+      return {
+        model,
+        minutes,
+        offer: { provider_id: "venice" },
+        listPrice: null,
+        estimatedMicro: 3000 * minutes,
+      };
+  }
+  return null;
+}
+
+export function transcribe(
+  route: AudioRoute,
+  wav: Uint8Array<ArrayBuffer>,
+  key: string,
+) {
+  const form = new FormData();
+  form.set("model", route.model);
+  form.set("response_format", "json");
+  form.set("file", new Blob([wav], { type: "audio/wav" }), "speech.wav");
+  return fetch(marketplaceOrigin() + "/v1/audio/transcriptions", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(14000),
+    headers: { Authorization: "Bearer " + key, "X-Min-Discount": "50" },
+    body: form,
+  });
+}

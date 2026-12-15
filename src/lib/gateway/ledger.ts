@@ -9,6 +9,7 @@ import {
   type Policy,
   retail,
 } from "./policy";
+import type { AudioRoute } from "./transcription";
 import { monthlyTier } from "./tiers";
 import type { CreditRoute } from "./credits";
 import { settledListTotal, type Route } from "./market";
@@ -68,7 +69,7 @@ export function upstreamKey(client: string) {
 export async function reserve(
   client: string,
   policy: Policy,
-  route: Route | CreditRoute,
+  route: Route | CreditRoute | AudioRoute,
   nonce: string,
   existing?: string,
   outputTokens?: number,
@@ -81,7 +82,16 @@ export async function reserve(
     if (!wallet) throw new GatewayError(401, "Invalid Coglyde key");
     let snapshot = route.listPrice;
     const livePolicy = policySchema.parse(wallet.policy);
-    if (livePolicy.monthlyLimitsMicro || policy.monthlyLimitsMicro) {
+    const audio = "minutes" in route;
+    // Audio has its own opt-in and price ceiling. It never consumes token grants.
+    if (audio) {
+      if (
+        existing ||
+        livePolicy.transcription !== route.model ||
+        route.estimatedMicro > livePolicy.requestCapMicroUsd
+      )
+        throw new GatewayError(403, "Transcription unavailable");
+    } else if (livePolicy.monthlyLimitsMicro || policy.monthlyLimitsMicro) {
       if (!outputTokens || !route.listPrice)
         throw Error("Missing monthly reservation data");
       if (existing) {
@@ -145,12 +155,14 @@ export async function reserve(
       if (!switched) throw Error("Cannot switch request");
       return id;
     }
-    const customerHold = livePolicy.monthlyLimitsMicro
-      ? Math.min(Number(wallet.available_micro), policy.requestCapMicroUsd)
-      : policy.requestCapMicroUsd;
+    const customerHold = audio
+      ? route.estimatedMicro
+      : livePolicy.monthlyLimitsMicro
+        ? Math.min(Number(wallet.available_micro), policy.requestCapMicroUsd)
+        : policy.requestCapMicroUsd;
     const [entry] =
       await tx`INSERT INTO gateway_requests (id,client_id,nonce,model,provider,hold_micro,markup_bps,list_price)
-      VALUES (${id},${client},${nonce},${route.model},${route.offer.provider_id},${Math.max(1, customerHold)},${policy.markupBps},${snapshot ? tx.json(snapshot) : null})
+      VALUES (${id},${client},${nonce},${route.model},${route.offer.provider_id},${Math.max(1, customerHold)},${audio ? 0 : policy.markupBps},${snapshot ? tx.json(snapshot) : null})
       ON CONFLICT (client_id,nonce) DO NOTHING RETURNING id`;
     if (!entry)
       throw new GatewayError(
