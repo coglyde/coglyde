@@ -1,6 +1,15 @@
 import { discover, marketplaceOrigin } from "./market";
 import type { Policy } from "./policy";
 
+// A deployment can opt in one dedicated wallet without modifying the JSON
+// policy that defines its chat pricing, monthly tiers and credit grants.
+export function transcriptionModel(client: string, policy: Policy): Policy["transcription"] {
+  if (!process.env["GATEWAY_BUYER_KEY_" + client]) return undefined;
+  const setting = process.env["GATEWAY_TRANSCRIPTION_" + client];
+  if (setting === undefined) return policy.transcription;
+  return setting === "venice-whisper-1" ? setting : undefined;
+}
+
 // The caller supplies canonical mono 16 kHz signed PCM, without metadata.
 // Counting samples bounds the cost without trusting a client-provided duration.
 export const maxAudioBytes = 44 + 120 * 32000;
@@ -75,10 +84,10 @@ export function transcribe(
   form.set("model", route.model);
   form.set("response_format", "json");
   form.set("file", new Blob([wav], { type: "audio/wav" }), "speech.wav");
-  return fetch(marketplaceOrigin() + "/v1/audio/transcriptions", {
+  return fetch(marketplaceOrigin() + "/min50/v1/audio/transcriptions", {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(14000),
+    signal: AbortSignal.timeout(30000),
     headers: { Authorization: "Bearer " + key, "X-Min-Discount": "50" },
     body: form,
   });

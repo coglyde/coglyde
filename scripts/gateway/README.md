@@ -108,7 +108,12 @@ key issued by the admin CLI. Store raw keys only on the calling server.
 
 Confirm the dedicated trusted-only marketplace key permits Venice and
 `venice-whisper-1` within its upstream budget. Add `"transcription":"venice-whisper-1"`
-to that client's policy with the existing policy command. Removing the field disables audio.
+to that client's policy with the existing policy command. Alternatively, set the server-only
+`GATEWAY_TRANSCRIPTION_<CLIENT_ID>` environment variable to `venice-whisper-1` and redeploy.
+The variable takes precedence. Any other value disables audio, and removing it restores the
+database policy. Keep the existing chat scopes and add only the Venice provider, Whisper
+model and `/v1/audio/transcriptions` to the dedicated key. Confirm the authenticated GET
+before testing audio. No setting applies to a different client.
 Shared self-service credentials cannot opt in. Chat model access stays unchanged.
 
 Authenticated `GET /audio/transcriptions` checks configuration without spending credit.
@@ -117,5 +122,5 @@ POST to the same path with a fresh Idempotency-Key and a raw audio/wav body (can
 The response includes text and billing. Audio uses the same wallet at supplier cost,
 outside chat token tiers and grants. A hold of $0.003 per started minute caps the charge,
 subject to the request ceiling. At least 50% off the $0.006 reference is required.
-Missing settlement keeps the hold for reconciliation. The gateway ledger excludes
+Missing settlement keeps the hold for reconciliation. The gateway checks the original supplier receipt on response and again on usage reads, without replaying audio. The gateway ledger excludes
 recordings and transcripts.
