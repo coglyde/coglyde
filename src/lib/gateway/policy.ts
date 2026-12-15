@@ -5,6 +5,7 @@ export const policySchema = z.strictObject({
   models: z.array(slug).min(1).max(12),
   providers: z.array(slug).min(1).max(32),
   trustedOnly: z.boolean(),
+  transcription: z.literal("venice-whisper-1").optional(),
   strategy: z.enum(["lowest_cost", "largest_discount"]),
   listDiscountBps: z.int().min(0).max(10000).optional(),
   monthlyLimitsMicro: z

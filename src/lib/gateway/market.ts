@@ -8,7 +8,7 @@ import {
   retail,
 } from "./policy";
 
-function marketplaceOrigin() {
+export function marketplaceOrigin() {
   const url = new URL(process.env.GATEWAY_MARKETPLACE_ORIGIN ?? "");
   if (
     url.protocol !== "https:" ||
@@ -39,7 +39,7 @@ export type Route = {
   listPrice: ListPrice | null;
 };
 
-async function discover(path: string) {
+export async function discover(path: string) {
   const response = await fetch(marketplaceOrigin() + path, {
     redirect: "error",
     cache: "no-store",
