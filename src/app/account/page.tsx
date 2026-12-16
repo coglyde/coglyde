@@ -7,6 +7,7 @@ import { AccountDashboard } from "@/components/account/AccountDashboard";
 import { getSubscriptionSummary } from "@/lib/stripe-customer";
 import { getCapabilities } from "@/lib/capabilities";
 import { getClientSite } from "@/lib/client-site";
+import { adminReportLink, clientIdentity } from "@/lib/client-directory";
 import { isAdmin } from "@/lib/admin";
 
 export const metadata: Metadata = {
@@ -35,13 +36,8 @@ export default async function AccountPage({
     try {
       const target = await (await clerkClient()).users.getUser(viewAs);
       subject = target;
-      impersonating = {
-        id: target.id,
-        name:
-          [target.firstName, target.lastName].filter(Boolean).join(" ") ||
-          target.emailAddresses[0]?.emailAddress ||
-          "Client",
-      };
+      const { id, name, email } = clientIdentity(target);
+      impersonating = { id, name: name || email || "Client" };
     } catch {
       // unknown id: fall back to the admin's own dashboard
     }
@@ -57,6 +53,9 @@ export default async function AccountPage({
       <Header />
       <main className="mx-auto min-h-screen max-w-7xl px-6 pt-28 pb-20 sm:pt-32">
         <AccountDashboard
+          key={subject?.id}
+          adminReportUrl={adminReportLink(me, subject)}
+          openAnalytics={sp.section === "analytics"}
           checkoutReturned={sp.checkout === "returned"}
           openCredits={sp.section === "ai"}
           subscriptions={subscriptions}
