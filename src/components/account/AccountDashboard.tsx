@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   Globe,
   SquarePen,
-  Sparkles,
   BarChart3,
   CreditCard,
   Wallet,
@@ -16,13 +15,11 @@ import {
 import { cn } from "@/lib/utils";
 import { OverviewSection } from "./OverviewSection";
 import { AdminSites } from "./AdminSites";
-import { ContentEditor } from "./ContentEditor";
-import { ContentRequests } from "./ContentRequests";
+import { AccountMessageForm } from "./AccountMessageForm";
 import { SiteAnalytics } from "./SiteAnalytics";
 import { SubscriptionSection } from "./SubscriptionSection";
 import { AiCredits } from "./AiCredits";
 import { AccountSettings } from "./AccountSettings";
-import { ContactSupport } from "./ContactSupport";
 import type { PlanSummary } from "@/lib/stripe-customer";
 import type { Capabilities } from "@/lib/capabilities";
 import type { ClientSite } from "@/lib/client-site";
@@ -30,8 +27,7 @@ import type { ClientSite } from "@/lib/client-site";
 export type SectionId =
   | "overview"
   | "sites"
-  | "edit"
-  | "content"
+  | "updates"
   | "analytics"
   | "ai"
   | "billing"
@@ -44,6 +40,7 @@ type Props = {
   hasSubscriptions: boolean;
   capabilities: Capabilities;
   userName: string;
+  senderEmail: string;
   site: ClientSite;
   isAdmin: boolean;
   openCredits?: boolean;
@@ -58,6 +55,7 @@ export function AccountDashboard({
   hasSubscriptions,
   capabilities,
   userName,
+  senderEmail,
   site,
   isAdmin,
   openCredits,
@@ -66,27 +64,21 @@ export function AccountDashboard({
   checkoutReturned,
   impersonating,
 }: Props) {
-  // When an admin is viewing as a client, the content + request sections act on
-  // that client's site.
   const clientId = impersonating?.id;
-  const canEdit = capabilities.editableContent.length > 0;
   const allItems: NavItem[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "sites", label: "Clients", icon: Globe },
-    { id: "edit", label: "Site updates", icon: SquarePen },
-    { id: "content", label: "Request changes", icon: Sparkles },
+    { id: "updates", label: "Website updates", icon: SquarePen },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "ai", label: "AI credits", icon: Wallet },
     { id: "billing", label: "Billing", icon: CreditCard },
     { id: "settings", label: "Settings", icon: SettingsIcon },
     { id: "support", label: "Support", icon: LifeBuoy },
   ];
-  // Gate the admin view, direct editors, and the AI request flow on access.
   const items = allItems.filter((item) => {
     if (item.id === "ai" || item.id === "settings" || item.id === "support") return !impersonating;
     if (item.id === "sites") return isAdmin;
-    if (item.id === "edit") return canEdit;
-    if (item.id === "content") return capabilities.siteUpdates;
+    if (item.id === "updates") return capabilities.siteUpdates;
     return true;
   });
   const [active, setActive] = useState<SectionId>(
@@ -95,8 +87,7 @@ export function AccountDashboard({
       if (impersonating) return "overview";
       if (openCredits) return "ai";
       if (isAdmin) return "sites";
-      if (canEdit) return "edit";
-      return capabilities.siteUpdates ? "content" : "overview";
+      return "overview";
     },
   );
 
@@ -107,7 +98,7 @@ export function AccountDashboard({
           <p className="min-w-0 text-sm text-white [overflow-wrap:anywhere]">
             <span className="text-white/60">Viewing as</span>{" "}
             <span className="font-semibold">{impersonating.name}</span>{" "}
-            {site.url && <span className="text-white/70">· {site.name}</span>}
+            {site.url && site.name !== impersonating.name && <span className="text-white/70">· {site.name}</span>}
           </p>
           <a
             href="/account"
@@ -129,6 +120,7 @@ export function AccountDashboard({
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => setActive(item.id)}
                 className={cn(
                   "flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
@@ -157,15 +149,18 @@ export function AccountDashboard({
           />
         )}
         {active === "sites" && <AdminSites />}
-        {active === "edit" && <ContentEditor clientId={clientId} />}
-        {active === "content" && <ContentRequests clientId={clientId} />}
+        {active === "updates" && capabilities.siteUpdates && (
+          <AccountMessageForm kind="update" site={site} clientId={clientId} senderEmail={senderEmail} />
+        )}
         {active === "analytics" && <SiteAnalytics clientId={clientId} adminReportUrl={adminReportUrl} />}
         {active === "ai" && !impersonating && <AiCredits checkoutReturned={checkoutReturned} />}
         {active === "billing" && (
           <SubscriptionSection readOnly={!!impersonating} subscriptions={subscriptions} hasSubscriptions={hasSubscriptions} />
         )}
         {active === "settings" && <AccountSettings />}
-        {active === "support" && <ContactSupport />}
+        {active === "support" && !impersonating && (
+          <AccountMessageForm kind="support" site={site} senderEmail={senderEmail} />
+        )}
         </section>
       </div>
     </div>

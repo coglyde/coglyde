@@ -3,7 +3,6 @@
 import {
   ArrowUpRight,
   ExternalLink,
-  Sparkles,
   SquarePen,
   BarChart3,
   CreditCard,
@@ -112,10 +111,10 @@ export function OverviewSection({
                 {capabilities.siteUpdates && (
                   <button
                     type="button"
-                    onClick={() => onNavigate("content")}
+                    onClick={() => onNavigate("updates")}
                     className="inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium text-white/55 transition-colors hover:text-white"
                   >
-                    Request a change
+                    Request an update
                   </button>
                 )}
               </div>
@@ -149,20 +148,12 @@ export function OverviewSection({
 
       {/* Entry cards into the other sections. */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {capabilities.editableContent.length > 0 && (
-          <NavCard
-            icon={SquarePen}
-            title="Site updates"
-            description="Edit your site content"
-            onClick={() => onNavigate("edit")}
-          />
-        )}
         {capabilities.siteUpdates && (
           <NavCard
-            icon={Sparkles}
-            title="Request changes"
-            description="Ask our team for anything else"
-            onClick={() => onNavigate("content")}
+            icon={SquarePen}
+            title="Website updates"
+            description="Send changes to the Coglyde team"
+            onClick={() => onNavigate("updates")}
           />
         )}
         <NavCard
