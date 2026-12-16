@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { OverviewSection } from "./OverviewSection";
 import { AdminSites } from "./AdminSites";
 import { AccountMessageForm } from "./AccountMessageForm";
-import { AnalyticsPlaceholder } from "./AnalyticsPlaceholder";
+import { SiteAnalytics } from "./SiteAnalytics";
 import { SubscriptionSection } from "./SubscriptionSection";
 import { AiCredits } from "./AiCredits";
 import { AccountSettings } from "./AccountSettings";
@@ -152,7 +152,7 @@ export function AccountDashboard({
         {active === "updates" && capabilities.siteUpdates && (
           <AccountMessageForm kind="update" site={site} clientId={clientId} senderEmail={senderEmail} />
         )}
-        {active === "analytics" && <AnalyticsPlaceholder adminReportUrl={adminReportUrl} />}
+        {active === "analytics" && <SiteAnalytics clientId={clientId} adminReportUrl={adminReportUrl} />}
         {active === "ai" && !impersonating && <AiCredits checkoutReturned={checkoutReturned} />}
         {active === "billing" && (
           <SubscriptionSection readOnly={!!impersonating} subscriptions={subscriptions} hasSubscriptions={hasSubscriptions} />
