@@ -8,7 +8,7 @@ import {
   retail,
 } from "./policy";
 
-function marketplaceOrigin() {
+export function marketplaceOrigin() {
   const url = new URL(process.env.GATEWAY_MARKETPLACE_ORIGIN ?? "");
   if (
     url.protocol !== "https:" ||
@@ -39,7 +39,7 @@ export type Route = {
   listPrice: ListPrice | null;
 };
 
-async function discover(path: string) {
+export async function discover(path: string) {
   const response = await fetch(marketplaceOrigin() + path, {
     redirect: "error",
     cache: "no-store",
@@ -161,11 +161,10 @@ export function complete(route: Route, chat: Chat, key: string) {
 }
 
 // This is a read of the original request. It never initiates another completion.
-export async function settledListTotal(
+export async function settledReceipt(
   model: string,
   provider: string,
   reference: string,
-  cost: number,
   key: string,
 ) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(reference)) return undefined;
@@ -186,12 +185,28 @@ export async function settledListTotal(
       record.model === model &&
       record.provider === provider &&
       record.settlement_group === "settled" &&
-      record.buyer_cost_micro === cost &&
-      Number.isSafeInteger(record.direct_cost_micro)
+      Number.isSafeInteger(record.buyer_cost_micro) &&
+      record.buyer_cost_micro >= 0
     )
-      return record.direct_cost_micro as number;
+      return {
+        cost: record.buyer_cost_micro as number,
+        direct: Number.isSafeInteger(record.direct_cost_micro)
+          ? (record.direct_cost_micro as number)
+          : undefined,
+      };
   } catch {
     // Missing scope, delay or a timeout leaves the existing reconciliation hold.
   }
   return undefined;
+}
+
+export async function settledListTotal(
+  model: string,
+  provider: string,
+  reference: string,
+  cost: number,
+  key: string,
+) {
+  const receipt = await settledReceipt(model, provider, reference, key);
+  return receipt?.cost === cost ? receipt.direct : undefined;
 }

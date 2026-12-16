@@ -1,3 +1,4 @@
+import * as audio from "../../src/app/api/gateway/v1/audio/transcriptions/route";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -718,5 +719,89 @@ test(
       JSON.stringify(await receipt.json()).includes("private-reference"),
       false,
     );
+    await t.test("speech permissions, caps, retries and settlement", async (audioTest) => {
+      const model = "venice-whisper-1";
+      const wav = Buffer.alloc(32044);
+      Buffer.from("52494646247d000057415645666d74201000000001000100803e0000007d00000200100064617461007d0000", "hex").copy(wav);
+      const url = "http://localhost/api/gateway/v1/audio/transcriptions";
+      const probe = () => audio.GET(new Request(url, { headers }));
+      const post = (nonce = randomUUID(), body = wav) => audio.POST(new Request(url, {
+        method: "POST", headers: { ...headers, "Idempotency-Key": nonce, "Content-Type": "audio/wav" }, body,
+      }));
+      assert.equal((await probe()).status, 403);
+      assert.equal((await post()).status, 403);
+      const setting = "GATEWAY_TRANSCRIPTION_" + client;
+      audioTest.after(() => { delete process.env[setting]; });
+      process.env[setting] = "unsupported";
+      assert.equal((await probe()).status, 403);
+      process.env[setting] = model;
+      const buyer = "GATEWAY_BUYER_KEY_" + client;
+      const dedicated = process.env[buyer];
+      delete process.env[buyer];
+      assert.equal((await probe()).status, 403);
+      process.env[buyer] = dedicated;
+      assert.equal((await probe()).status, 200);
+      let receiptReady = false;
+      let sent = 0;
+      let code = 200;
+      let trusted = false;
+      let report = true;
+      audioTest.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+        if (path.endsWith("/api/markets/" + model)) return Response.json({ model, offers: [{
+          provider_id: "venice", trusted, available: true, healthy: true, media_unit: "minute",
+          media_unit_price: 2397, direct_media_unit_price: 6000, discount_pct: 60.05,
+        }] });
+        if (path.endsWith("/v1/requests/audio-ref")) return Response.json({
+          request_id: "audio-ref", model, provider: "venice",
+          settlement_group: receiptReady ? "settled" : "pending", buyer_cost_micro: 97,
+        });
+        assert.ok(path.endsWith("/min50/v1/audio/transcriptions"));
+        assert.ok(init.body instanceof FormData);
+        assert.equal(init.body.get("model"), model);
+        assert.equal((init.body.get("file") as File).size, wav.length);
+        assert.equal(new Headers(init.headers).get("authorization"), "Bearer dedicated-test-key");
+        sent++;
+        return Response.json({ text: "Synthetic words", private: true }, {
+          status: code, headers: report ? { "x-si-buyer-cost-micro": "80" } : { "x-request-id": "audio-ref" },
+        });
+      });
+      const balance = async () => Number((await sql`SELECT available_micro FROM gateway_clients WHERE id=${client}`)[0].available_micro);
+      await sql`UPDATE gateway_clients SET policy=${sql.json({ ...policy, monthlyLimitsMicro: { text: 1 } })}, available_micro=0 WHERE id=${client}`;
+      assert.equal((await probe()).status, 200);
+      assert.equal((await post(randomUUID(), Buffer.alloc(64))).status, 400);
+      assert.equal((await post()).status, 503);
+      trusted = true;
+      assert.equal((await post()).status, 402);
+      assert.equal(sent, 0);
+      await sql`UPDATE gateway_clients SET available_micro=5000 WHERE id=${client}`;
+      const id = randomUUID();
+      const result = await post(id);
+      assert.equal(result.status, 200);
+      const json = await result.json();
+      assert.equal(json.text, "Synthetic words");
+      assert.equal(json.private, undefined);
+      assert.equal(json.billing.charge_micro, 80);
+      assert.equal(await balance(), 4920);
+      assert.equal((await post(id)).status, 409);
+      assert.equal(sent, 1);
+      report = false;
+      code = 422;
+      assert.equal((await post()).status, 502);
+      assert.equal(await balance(), 4920);
+      code = 200;
+      assert.equal((await (await post()).json()).billing.status, "pending");
+      assert.equal(await balance(), 1920);
+      const paidCalls = sent;
+      receiptReady = true;
+      await GET(new Request("http://localhost/", { headers }));
+      assert.equal(await balance(), 4823);
+      assert.equal(sent, paidCalls);
+      assert.equal((await (await post()).json()).billing.charge_micro, 97);
+      assert.equal(await balance(), 4726);
+      delete process.env[setting];
+      assert.equal((await probe()).status, 403);
+      await sql`UPDATE gateway_clients SET policy=${sql.json({ ...policy, transcription: model })} WHERE id=${client}`;
+      assert.equal((await probe()).status, 200);
+    });
   },
 );

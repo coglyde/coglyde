@@ -9,9 +9,10 @@ import {
   type Policy,
   retail,
 } from "./policy";
+import { transcriptionModel, type AudioRoute } from "./transcription";
 import { monthlyTier } from "./tiers";
 import type { CreditRoute } from "./credits";
-import { settledListTotal, type Route } from "./market";
+import { settledListTotal, settledReceipt, type Route } from "./market";
 
 let pool: ReturnType<typeof postgres> | undefined;
 export function db() {
@@ -68,7 +69,7 @@ export function upstreamKey(client: string) {
 export async function reserve(
   client: string,
   policy: Policy,
-  route: Route | CreditRoute,
+  route: Route | CreditRoute | AudioRoute,
   nonce: string,
   existing?: string,
   outputTokens?: number,
@@ -81,7 +82,16 @@ export async function reserve(
     if (!wallet) throw new GatewayError(401, "Invalid Coglyde key");
     let snapshot = route.listPrice;
     const livePolicy = policySchema.parse(wallet.policy);
-    if (livePolicy.monthlyLimitsMicro || policy.monthlyLimitsMicro) {
+    const audio = "minutes" in route;
+    // Audio has its own opt-in and price ceiling. It never consumes token grants.
+    if (audio) {
+      if (
+        existing ||
+        transcriptionModel(client, livePolicy) !== route.model ||
+        route.estimatedMicro > livePolicy.requestCapMicroUsd
+      )
+        throw new GatewayError(403, "Transcription unavailable");
+    } else if (livePolicy.monthlyLimitsMicro || policy.monthlyLimitsMicro) {
       if (!outputTokens || !route.listPrice)
         throw Error("Missing monthly reservation data");
       if (existing) {
@@ -145,12 +155,14 @@ export async function reserve(
       if (!switched) throw Error("Cannot switch request");
       return id;
     }
-    const customerHold = livePolicy.monthlyLimitsMicro
-      ? Math.min(Number(wallet.available_micro), policy.requestCapMicroUsd)
-      : policy.requestCapMicroUsd;
+    const customerHold = audio
+      ? route.estimatedMicro
+      : livePolicy.monthlyLimitsMicro
+        ? Math.min(Number(wallet.available_micro), policy.requestCapMicroUsd)
+        : policy.requestCapMicroUsd;
     const [entry] =
       await tx`INSERT INTO gateway_requests (id,client_id,nonce,model,provider,hold_micro,markup_bps,list_price)
-      VALUES (${id},${client},${nonce},${route.model},${route.offer.provider_id},${Math.max(1, customerHold)},${policy.markupBps},${snapshot ? tx.json(snapshot) : null})
+      VALUES (${id},${client},${nonce},${route.model},${route.offer.provider_id},${Math.max(1, customerHold)},${audio ? 0 : policy.markupBps},${snapshot ? tx.json(snapshot) : null})
       ON CONFLICT (client_id,nonce) DO NOTHING RETURNING id`;
     if (!entry)
       throw new GatewayError(
@@ -258,11 +270,20 @@ export async function refreshPendingReceipts(client: string) {
   const pending =
     await db()`SELECT id, model, provider, upstream_reference, upstream_micro,
     input_tokens, output_tokens FROM gateway_requests WHERE client_id=${client} AND status='pending'
-    AND list_price IS NOT NULL AND NOT (list_price ? 'creditHold') AND comparison IS NULL
-    AND upstream_micro IS NOT NULL AND upstream_reference IS NOT NULL AND input_tokens IS NOT NULL
-    AND output_tokens IS NOT NULL ORDER BY created_at DESC LIMIT 3`;
+    AND upstream_reference IS NOT NULL AND (
+      (list_price IS NOT NULL AND NOT (list_price ? 'creditHold') AND comparison IS NULL
+       AND upstream_micro IS NOT NULL AND input_tokens IS NOT NULL AND output_tokens IS NOT NULL)
+      OR (model='venice-whisper-1' AND provider='venice' AND list_price IS NULL AND upstream_micro IS NULL)
+    ) ORDER BY created_at DESC LIMIT 3`;
   await Promise.all(
     pending.map(async (row) => {
+      if (row.upstream_micro == null) {
+        const receipt = await settledReceipt(
+          row.model, row.provider, row.upstream_reference, key,
+        );
+        if (receipt) await finish(row.id, receipt.cost);
+        return;
+      }
       const cost = Number(row.upstream_micro);
       const total = await settledListTotal(
         row.model,

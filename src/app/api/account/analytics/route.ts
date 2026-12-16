@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const viewAs = params.get("viewAs");
     if (viewAs && viewAs !== viewer.id) {
-      if (!isAdmin(viewer, { verifiedOnly: true })) {
+      if (!isAdmin(viewer)) {
         return reply({ status: "unavailable" }, 403);
       }
       try {
@@ -35,7 +35,12 @@ export async function GET(request: Request) {
 
     const days = parseReportDays(params.get("days"));
     if (!days) return reply({ status: "unavailable" }, 400);
-    // Only the authenticated client's private mapping can select a GA4 property.
+    // A repository can belong to an editor rather than the client. Reporting
+    // requires an explicit private grant in addition to the property mapping.
+    const features = subject.privateMetadata?.features as { analytics?: boolean } | undefined;
+    if (!isAdmin(viewer) && features?.analytics !== true) {
+      return reply({ status: "not_connected" });
+    }
     const report = await getSiteTraffic(getClientRepo(subject), days);
     return report ? reply({ status: "ready", report }) : reply({ status: "not_connected" });
   } catch {

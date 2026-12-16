@@ -7,14 +7,15 @@ import type { PlanSummary } from "@/lib/stripe-customer";
 type Props = {
   subscriptions: PlanSummary[];
   hasSubscriptions: boolean;
+  readOnly?: boolean;
 };
 
-export function SubscriptionSection({ subscriptions, hasSubscriptions }: Props) {
+export function SubscriptionSection({ subscriptions, hasSubscriptions, readOnly }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="mb-2 text-2xl font-semibold text-white">Subscriptions &amp; Billing</h2>
-        <p className="text-white/60">Manage your plans, billing, and invoices.</p>
+        <h2 className="mb-2 text-2xl font-semibold text-white">Subscriptions and billing</h2>
+        <p className="text-white/60">{readOnly ? "Only the client can manage billing." : "Manage your plans, billing, and invoices."}</p>
       </div>
 
       {hasSubscriptions ? (
@@ -25,8 +26,10 @@ export function SubscriptionSection({ subscriptions, hasSubscriptions }: Props) 
             ))}
           </div>
           {/* Subscribed: a single primary CTA to the Stripe portal. */}
-          <ManageBillingButton variant="primary" />
+          {!readOnly && <ManageBillingButton variant="primary" />}
         </>
+      ) : readOnly ? (
+        <p className="text-sm text-white/70">No active plans.</p>
       ) : (
         <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-8 text-center sm:p-10">
           <h3 className="text-xl font-semibold tracking-tight text-white">No active plans yet</h3>

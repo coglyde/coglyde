@@ -89,7 +89,7 @@ test("the actual route only selects server-owned mappings, including verified ad
   const getClientRepo = Function(source("../src/lib/client-repo.ts") + "\nreturn getClientRepo;")();
   const make = Function("currentUser", "clerkClient", "NextResponse", "isAdmin", "getClientRepo", "parseReportDays", "getSiteTraffic",
     source("../src/app/api/account/analytics/route.ts") + "\nreturn GET;");
-  const user = (id, repo) => ({ id, privateMetadata: { contentRepo: repo }, emailAddresses: [] });
+  const user = (id, repo) => ({ id, privateMetadata: { contentRepo: repo, features: { analytics: true } }, emailAddresses: [] });
   const racer = user("a", "coglyde/talaba-racing");
   const concert = { ...user("b", "coglyde/nopointmusic"), publicMetadata: racer.privateMetadata };
   const barberOwner = user("c", "coglyde/majidian-barbers");
@@ -114,6 +114,9 @@ test("the actual route only selects server-owned mappings, including verified ad
   assert.equal((await handler(concert)(req("?viewAs=a"))).status, 403);
   assert.equal((await handler(administrator("unverified"))(req("?viewAs=a"))).status, 403);
   assert.equal((await handler(racer)(req("?days=999"))).status, 400);
+  const editor = { ...racer, privateMetadata: { contentRepo: "coglyde/talaba-racing" },
+    publicMetadata: { features: { analytics: true } } };
+  assert.deepEqual(await (await handler(editor)(req())).json(), { status: "not_connected" });
   assert.equal(reads.length, 0);
   assert.equal(lookups, 0);
   const own = await handler(concert)(req("?days=7&propertyId=123456789&repo=coglyde/talaba-racing"));

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BarChart3, Clock3, Eye, Globe, MousePointer2, UserPlus, UsersRound } from "lucide-react";
+import { AnalyticsPlaceholder } from "./AnalyticsPlaceholder";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ReportDays, SiteTraffic } from "@/lib/site-analytics";
 
@@ -22,7 +23,7 @@ const duration = (seconds: number) => {
 type Trend = "visitors" | "sessions" | "views";
 const trendNames = { visitors: "Visitors", sessions: "Sessions", views: "Page views" };
 
-export function SiteAnalytics({ clientId }: { clientId?: string }) {
+export function SiteAnalytics({ clientId, adminReportUrl }: { clientId?: string; adminReportUrl?: string }) {
   const [days, setDays] = useState<ReportDays>(28);
   const [trend, setTrend] = useState<Trend>("visitors");
   const [loaded, setLoaded] = useState<{ clientId?: string; days?: ReportDays; view: View }>({ view: { status: "loading" } });
@@ -47,6 +48,10 @@ export function SiteAnalytics({ clientId }: { clientId?: string }) {
     })();
     return () => controller.abort();
   }, [clientId, days, retry]);
+
+  if (adminReportUrl && view.status === "not_connected") {
+    return <AnalyticsPlaceholder adminReportUrl={adminReportUrl} />;
+  }
 
   const report = view.status === "ready" ? view.report : null;
   return (

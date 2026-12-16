@@ -48,6 +48,7 @@ type Props = {
   isAdmin: boolean;
   openCredits?: boolean;
   openAnalytics?: boolean;
+  adminReportUrl?: string;
   checkoutReturned?: boolean;
   impersonating?: { id: string; name: string } | null;
 };
@@ -61,6 +62,7 @@ export function AccountDashboard({
   isAdmin,
   openCredits,
   openAnalytics,
+  adminReportUrl,
   checkoutReturned,
   impersonating,
 }: Props) {
@@ -70,7 +72,7 @@ export function AccountDashboard({
   const canEdit = capabilities.editableContent.length > 0;
   const allItems: NavItem[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "sites", label: "All sites", icon: Globe },
+    { id: "sites", label: "Clients", icon: Globe },
     { id: "edit", label: "Site updates", icon: SquarePen },
     { id: "content", label: "Request changes", icon: Sparkles },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
@@ -81,30 +83,37 @@ export function AccountDashboard({
   ];
   // Gate the admin view, direct editors, and the AI request flow on access.
   const items = allItems.filter((item) => {
-    if (item.id === "ai") return !impersonating;
+    if (item.id === "ai" || item.id === "settings" || item.id === "support") return !impersonating;
     if (item.id === "sites") return isAdmin;
     if (item.id === "edit") return canEdit;
     if (item.id === "content") return capabilities.siteUpdates;
     return true;
   });
   const [active, setActive] = useState<SectionId>(
-    openAnalytics ? "analytics" : openCredits && !impersonating ? "ai" : isAdmin ? "sites" : canEdit ? "edit" : capabilities.siteUpdates ? "content" : "overview",
+    () => {
+      if (openAnalytics) return "analytics";
+      if (impersonating) return "overview";
+      if (openCredits) return "ai";
+      if (isAdmin) return "sites";
+      if (canEdit) return "edit";
+      return capabilities.siteUpdates ? "content" : "overview";
+    },
   );
 
   return (
     <div>
       {impersonating && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
-          <p className="text-sm text-white">
+          <p className="min-w-0 text-sm text-white [overflow-wrap:anywhere]">
             <span className="text-white/60">Viewing as</span>{" "}
             <span className="font-semibold">{impersonating.name}</span>{" "}
-            <span className="text-white/40">· admin</span>
+            {site.url && <span className="text-white/70">· {site.name}</span>}
           </p>
           <a
             href="/account"
             className="rounded-md border border-white/15 px-3 py-1.5 text-sm text-white/80 transition-colors hover:border-white/30 hover:text-white"
           >
-            Exit
+            Back to clients
           </a>
         </div>
       )}
@@ -143,16 +152,17 @@ export function AccountDashboard({
             site={site}
             capabilities={capabilities}
             hasSubscriptions={hasSubscriptions}
+            clientView={!!impersonating}
             onNavigate={setActive}
           />
         )}
         {active === "sites" && <AdminSites />}
         {active === "edit" && <ContentEditor clientId={clientId} />}
         {active === "content" && <ContentRequests clientId={clientId} />}
-        {active === "analytics" && <SiteAnalytics clientId={clientId} />}
+        {active === "analytics" && <SiteAnalytics clientId={clientId} adminReportUrl={adminReportUrl} />}
         {active === "ai" && !impersonating && <AiCredits checkoutReturned={checkoutReturned} />}
         {active === "billing" && (
-          <SubscriptionSection subscriptions={subscriptions} hasSubscriptions={hasSubscriptions} />
+          <SubscriptionSection readOnly={!!impersonating} subscriptions={subscriptions} hasSubscriptions={hasSubscriptions} />
         )}
         {active === "settings" && <AccountSettings />}
         {active === "support" && <ContactSupport />}

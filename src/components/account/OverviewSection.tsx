@@ -22,6 +22,7 @@ type Props = {
   site: ClientSite;
   capabilities: Capabilities;
   hasSubscriptions: boolean;
+  clientView?: boolean;
   onNavigate: (id: SectionId) => void;
 };
 
@@ -59,17 +60,21 @@ export function OverviewSection({
   site,
   capabilities,
   hasSubscriptions,
+  clientView,
   onNavigate,
 }: Props) {
   const domain = site.url ? site.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
 
+  const greeting = userName ? `Welcome back, ${userName}` : "Welcome back";
+  const clientTitle = site.url ? site.name : userName || "Client overview";
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-2xl font-semibold text-foreground">
-          Welcome back{userName ? `, ${userName}` : ""}
+        <h2 className="text-2xl font-semibold text-foreground [overflow-wrap:anywhere]">
+          {clientView ? clientTitle : greeting}
         </h2>
-        <p className="text-muted-foreground">Here is your Coglyde workspace.</p>
+        {!clientView && <p className="text-muted-foreground">Here is your Coglyde workspace.</p>}
       </div>
 
       {site.url ? (
@@ -126,14 +131,18 @@ export function OverviewSection({
             </div>
             <div className="space-y-1">
               <p className="font-medium text-foreground">No website connected yet</p>
-              <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-                If your site is already live, reach out and our team will connect it
-                to your dashboard.
-              </p>
+              {!clientView && (
+                <p className="mx-auto max-w-sm text-sm text-muted-foreground">
+                  If your site is already live, reach out and our team will connect it
+                  to your dashboard.
+                </p>
+              )}
             </div>
-            <GlowingButton type="button" onClick={() => onNavigate("support")}>
-              Contact our team
-            </GlowingButton>
+            {!clientView && (
+              <GlowingButton type="button" onClick={() => onNavigate("support")}>
+                Contact our team
+              </GlowingButton>
+            )}
           </CardContent>
         </Card>
       )}
@@ -165,7 +174,7 @@ export function OverviewSection({
         <NavCard
           icon={CreditCard}
           title="Billing"
-          description={hasSubscriptions ? "Manage your subscription" : "View plans"}
+          description={clientView ? "View subscriptions" : hasSubscriptions ? "Manage your subscription" : "View plans"}
           onClick={() => onNavigate("billing")}
         />
       </div>
