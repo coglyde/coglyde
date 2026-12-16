@@ -14,8 +14,8 @@ export type InquiryInput = {
 // Default sender is Resend's shared onboarding address, which works without
 // domain verification. For production, verify coglyde.com in Resend and set
 // CONTACT_FROM_EMAIL to something like "Coglyde <hello@coglyde.com>".
-const FROM = process.env.CONTACT_FROM_EMAIL || "Coglyde <onboarding@resend.dev>";
-const TO = process.env.CONTACT_TO_EMAIL || "info@coglyde.com";
+export const CONTACT_FROM = process.env.CONTACT_FROM_EMAIL || "Coglyde <onboarding@resend.dev>";
+export const CONTACT_TO = process.env.CONTACT_TO_EMAIL || "info@coglyde.com";
 
 const escapeHtml = (value: string) =>
   value
@@ -75,8 +75,8 @@ export async function sendInquiryEmail(input: InquiryInput) {
     : `New inquiry from ${input.name}`;
 
   const { error } = await resend.emails.send({
-    from: FROM,
-    to: [TO],
+    from: CONTACT_FROM,
+    to: [CONTACT_TO],
     replyTo: input.email,
     subject,
     text: renderText(input),
