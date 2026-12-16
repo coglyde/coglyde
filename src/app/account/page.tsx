@@ -62,6 +62,7 @@ export default async function AccountPage({
           hasSubscriptions={subscriptions.length > 0}
           capabilities={capabilities}
           userName={userName}
+          senderEmail={me?.primaryEmailAddress?.emailAddress ?? ""}
           site={site}
           isAdmin={admin && !impersonating}
           impersonating={impersonating}
