@@ -121,7 +121,7 @@ Authenticated `GET /audio/transcriptions` checks configuration without spending 
 POST to the same path with a fresh Idempotency-Key and a raw audio/wav body (canonical
 44-byte header, mono signed 16-bit little-endian PCM, 16 kHz, up to 120 seconds).
 The response includes text and billing. Audio uses the same wallet at supplier cost,
-outside chat token tiers and grants. A hold of $0.003 per started minute caps the charge,
-subject to the request ceiling. At least 50% off the $0.006 reference is required.
+outside chat token tiers and grants. A hold of the list price per started minute caps the charge,
+subject to the request ceiling. Any healthy, trusted Venice offer is accepted, whatever its discount.
 Missing settlement keeps the hold for reconciliation. The gateway checks the original supplier receipt on response and again on usage reads, without replaying audio. The gateway ledger excludes
 recordings and transcripts.

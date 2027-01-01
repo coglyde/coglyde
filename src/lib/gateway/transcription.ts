@@ -44,35 +44,39 @@ export type AudioRoute = {
   estimatedMicro: number;
 };
 
+const isPrice = (value: unknown) =>
+  Number.isSafeInteger(value) && Number(value) > 0;
+
 export async function audioRoute(
   model: AudioRoute["model"],
   minutes: number,
 ): Promise<AudioRoute | null> {
   const market = await discover("/api/markets/" + model);
   if (market?.model !== model || !Array.isArray(market.offers)) return null;
-  // Fail closed if the public reference or the 50% price floor changes.
-  for (const offer of market.offers) {
-    if (
-      offer?.provider_id === "venice" &&
-      offer.available === true &&
-      offer.healthy === true &&
-      offer.trusted === true &&
-      offer.media_unit === "minute" &&
-      offer.direct_media_unit_price === 6000 &&
-      Number.isSafeInteger(offer.media_unit_price) &&
-      offer.media_unit_price > 0 &&
-      offer.media_unit_price <= 3000 &&
-      offer.discount_pct >= 50
+  const perMinute: number[] = market.offers
+    .filter(
+      (offer: Record<string, unknown> | null) =>
+        offer?.provider_id === "venice" &&
+        offer.available === true &&
+        offer.healthy === true &&
+        offer.trusted === true &&
+        offer.media_unit === "minute" &&
+        isPrice(offer.media_unit_price) &&
+        isPrice(offer.direct_media_unit_price),
     )
-      return {
-        model,
-        minutes,
-        offer: { provider_id: "venice" },
-        listPrice: null,
-        estimatedMicro: 3000 * minutes,
-      };
-  }
-  return null;
+    // Prices move between this quote and the request, so hold the list price.
+    // The charge is the actual cost, and the client's request cap bounds both.
+    .map((offer: { media_unit_price: number; direct_media_unit_price: number }) =>
+      Math.max(offer.media_unit_price, offer.direct_media_unit_price),
+    );
+  if (!perMinute.length) return null;
+  return {
+    model,
+    minutes,
+    offer: { provider_id: "venice" },
+    listPrice: null,
+    estimatedMicro: Math.min(...perMinute) * minutes,
+  };
 }
 
 export function transcribe(
@@ -84,11 +88,11 @@ export function transcribe(
   form.set("model", route.model);
   form.set("response_format", "json");
   form.set("file", new Blob([wav], { type: "audio/wav" }), "speech.wav");
-  return fetch(marketplaceOrigin() + "/min50/v1/audio/transcriptions", {
+  return fetch(marketplaceOrigin() + "/v1/audio/transcriptions", {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(30000),
-    headers: { Authorization: "Bearer " + key, "X-Min-Discount": "50" },
+    headers: { Authorization: "Bearer " + key },
     body: form,
   });
 }
