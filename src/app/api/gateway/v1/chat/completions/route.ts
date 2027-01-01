@@ -4,6 +4,7 @@ import {
   compareUsage,
   compareReportedList,
   functionCall,
+  maxChatBytes,
   meterSchema,
 } from "@/lib/gateway/policy";
 import {
@@ -49,8 +50,15 @@ export async function POST(request: Request) {
   try {
     const client = await authenticate(request);
     const requestKey = nonce(request);
-    const input = chatSchema.safeParse(await readJson(request));
-    if (!input.success) throw new GatewayError(400, "Invalid chat request");
+    const input = chatSchema.safeParse(await readJson(request, maxChatBytes));
+    if (!input.success) {
+      // Name the field and the rule. Issue messages never quote the content.
+      const [issue] = input.error.issues;
+      throw new GatewayError(
+        400,
+        `Invalid chat request: ${issue.path.join(".") || "body"}: ${issue.message}`,
+      );
+    }
     let routingPolicy = client.policy;
     if (client.policy.monthlyLimitsMicro) {
       const tier = await monthlyTier(

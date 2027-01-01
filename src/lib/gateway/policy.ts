@@ -184,6 +184,10 @@ const message = z.discriminatedUnion("role", [
     content: z.string(),
   }),
 ]);
+// An agent that offers a whole workspace sends dozens of tools and keeps earlier
+// lookups in the conversation. Callers test against these, so only raise them.
+export const maxTools = 128;
+export const maxChatBytes = 512 * 1024;
 export const chatSchema = z.strictObject({
   model: z.literal("coglyde-auto").default("coglyde-auto"),
   messages: z.array(message).min(1).max(128),
@@ -199,7 +203,7 @@ export const chatSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(32)
+    .max(maxTools)
     .optional(),
   max_tokens: z.int().positive().max(4096).default(512),
   stream: z.literal(false).optional(),

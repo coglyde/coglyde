@@ -16,6 +16,7 @@ Authenticate every request with a Coglyde bearer key. Supply a unique `Idempoten
 
 - `POST /top-ups` accepts `{"usd_cents":2500}` and returns a hosted checkout URL. Credit becomes available once the signed webhook confirms payment.
 - `POST /chat/completions` accepts the request below. The gateway checks the live catalog and healthy offers, filters by client policy, estimates input tokens from the payload and uses the specified output budget to rank eligible offers. The selected provider and minimum discount are also sent with the inference request. Quotes may move before execution. A successful response includes the selected model, choices, usage and a billing receipt.
+  A request can offer up to 128 tools and its body can be up to 512 KB. Anything else the schema refuses returns HTTP 400 with the field and the rule it broke.
 - `GET /usage` returns available credit and the latest 100 receipts. Pending requests retain their maximum charge until reconciled. The database retains the full history. Repeating an accepted inference nonce returns a conflict rather than generating a second answer. Use the receipt to check the first request.
 
 ```json
