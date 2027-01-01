@@ -771,13 +771,15 @@ test(
       audioTest.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
         if (path.endsWith("/api/markets/" + model)) return Response.json({ model, offers: [{
           provider_id: "venice", trusted, available: true, healthy: true, media_unit: "minute",
-          media_unit_price: 2397, direct_media_unit_price: 6000, discount_pct: 60.05,
+          media_unit_price: 3025, direct_media_unit_price: 6000, discount_pct: 49.58,
         }] });
         if (path.endsWith("/v1/requests/audio-ref")) return Response.json({
           request_id: "audio-ref", model, provider: "venice",
           settlement_group: receiptReady ? "settled" : "pending", buyer_cost_micro: 97,
         });
-        assert.ok(path.endsWith("/min50/v1/audio/transcriptions"));
+        // A discount floor would refuse every seller once prices rise.
+        assert.ok(path.endsWith("/v1/audio/transcriptions") && !path.includes("/min"));
+        assert.equal(new Headers(init.headers).get("x-min-discount"), null);
         assert.ok(init.body instanceof FormData);
         assert.equal(init.body.get("model"), model);
         assert.equal((init.body.get("file") as File).size, wav.length);
@@ -795,7 +797,7 @@ test(
       trusted = true;
       assert.equal((await post()).status, 402);
       assert.equal(sent, 0);
-      await sql`UPDATE gateway_clients SET available_micro=5000 WHERE id=${client}`;
+      await sql`UPDATE gateway_clients SET available_micro=10000 WHERE id=${client}`;
       const id = randomUUID();
       const result = await post(id);
       assert.equal(result.status, 200);
@@ -803,23 +805,23 @@ test(
       assert.equal(json.text, "Synthetic words");
       assert.equal(json.private, undefined);
       assert.equal(json.billing.charge_micro, 80);
-      assert.equal(await balance(), 4920);
+      assert.equal(await balance(), 9920);
       assert.equal((await post(id)).status, 409);
       assert.equal(sent, 1);
       report = false;
       code = 422;
       assert.equal((await post()).status, 502);
-      assert.equal(await balance(), 4920);
+      assert.equal(await balance(), 9920);
       code = 200;
       assert.equal((await (await post()).json()).billing.status, "pending");
-      assert.equal(await balance(), 1920);
+      assert.equal(await balance(), 3920);
       const paidCalls = sent;
       receiptReady = true;
       await GET(new Request("http://localhost/", { headers }));
-      assert.equal(await balance(), 4823);
+      assert.equal(await balance(), 9823);
       assert.equal(sent, paidCalls);
       assert.equal((await (await post()).json()).billing.charge_micro, 97);
-      assert.equal(await balance(), 4726);
+      assert.equal(await balance(), 9726);
       delete process.env[setting];
       assert.equal((await probe()).status, 403);
       await sql`UPDATE gateway_clients SET policy=${sql.json({ ...policy, transcription: model })} WHERE id=${client}`;

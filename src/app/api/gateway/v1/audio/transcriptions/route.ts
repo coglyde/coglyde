@@ -79,8 +79,11 @@ export async function POST(request: Request) {
           ? null
           : undefined,
     );
-    if (!response.ok || typeof result?.text !== "string")
+    if (!response.ok || typeof result?.text !== "string") {
+      // The marketplace's error code holds no audio or transcript.
+      console.warn("Transcription refused", response.status, result?.error?.code);
       throw new GatewayError(502, "Could not transcribe recording");
+    }
     return Response.json(
       {
         id,
