@@ -15,8 +15,10 @@ import {
   compareReportedList,
   compareUsage,
   directRate,
+  maxChatBytes,
   policySchema,
 } from "../../src/lib/gateway/policy";
+import { readJson } from "../../src/lib/gateway/http";
 import {
   db,
   deposit,
@@ -105,6 +107,26 @@ test("strategies, tool requirements, caps and trust constrain live offers", asyn
     chatSchema.safeParse({ ...chat, provider: "outside" }).success,
     false,
   );
+});
+test("a large agent request fits and only an oversized body is refused", async () => {
+  const tools = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      type: "function",
+      function: { name: "tool_" + i, parameters: {} },
+    }));
+  const messages = Array.from({ length: 300 }, () => chat.messages[0]);
+  assert.ok(
+    chatSchema.safeParse({ ...chat, messages, tools: tools(300) }).success,
+  );
+  const post = (content: string) =>
+    new Request("https://gateway.example.test", {
+      method: "POST",
+      body: JSON.stringify({ messages: [{ role: "user", content }] }),
+    });
+  assert.ok(await readJson(post("x".repeat(300_000)), maxChatBytes));
+  await assert.rejects(readJson(post("x".repeat(maxChatBytes)), maxChatBytes), {
+    status: 413,
+  });
 });
 test("direct text estimates use reported cache reads; unsupported comparisons are absent", () => {
   const usage = {
