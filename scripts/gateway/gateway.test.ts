@@ -16,7 +16,6 @@ import {
   compareUsage,
   directRate,
   maxChatBytes,
-  maxTools,
   policySchema,
 } from "../../src/lib/gateway/policy";
 import { readJson } from "../../src/lib/gateway/http";
@@ -109,16 +108,16 @@ test("strategies, tool requirements, caps and trust constrain live offers", asyn
     false,
   );
 });
-test("a large agent request fits and one past the limits is refused", async () => {
+test("a large agent request fits and only an oversized body is refused", async () => {
   const tools = (count: number) =>
     Array.from({ length: count }, (_, i) => ({
       type: "function",
       function: { name: "tool_" + i, parameters: {} },
     }));
-  const fits = (count: number) =>
-    chatSchema.safeParse({ ...chat, tools: tools(count) }).success;
-  assert.equal(fits(maxTools), true);
-  assert.equal(fits(maxTools + 1), false);
+  const messages = Array.from({ length: 300 }, () => chat.messages[0]);
+  assert.ok(
+    chatSchema.safeParse({ ...chat, messages, tools: tools(300) }).success,
+  );
   const post = (content: string) =>
     new Request("https://gateway.example.test", {
       method: "POST",

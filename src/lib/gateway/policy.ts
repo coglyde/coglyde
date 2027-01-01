@@ -184,13 +184,12 @@ const message = z.discriminatedUnion("role", [
     content: z.string(),
   }),
 ]);
-// An agent that offers a whole workspace sends dozens of tools and keeps earlier
-// lookups in the conversation. Callers test against these, so only raise them.
-export const maxTools = 128;
-export const maxChatBytes = 512 * 1024;
+// Tools and messages have no count limit. Each client's spending caps bound a
+// request. Vercel refuses bodies over 4.5 MB, so this only gives a clear error.
+export const maxChatBytes = 4 * 1024 * 1024;
 export const chatSchema = z.strictObject({
   model: z.literal("coglyde-auto").default("coglyde-auto"),
-  messages: z.array(message).min(1).max(128),
+  messages: z.array(message).min(1),
   tools: z
     .array(
       z.strictObject({
@@ -203,7 +202,6 @@ export const chatSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(maxTools)
     .optional(),
   max_tokens: z.int().positive().max(4096).default(512),
   stream: z.literal(false).optional(),
